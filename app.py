@@ -24,6 +24,10 @@ def divide(a: float, b: float) -> float:
 def health():
     return {"status": "healthy"}
 
+@app.get("/version")
+def version():
+    return {"version": "2.0.0"}
+
 
 @app.post("/add")
 def add_endpoint(data: Calculation):
