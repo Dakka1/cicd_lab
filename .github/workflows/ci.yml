@@ -40,8 +40,27 @@ jobs:
       - name: Build Docker image
         run: docker build -t cicd-lab:ci .
 
-      - name: Test Docker container
-        run: docker run --rm cicd-lab:ci
+      - name: Run container tests
+        run: docker run --rm cicd-lab:ci python -m pytest -v
+
+      - name: Start API
+        run: docker run -d --name calculator-ci -p 127.0.0.1:8000:8000 cicd-lab:ci
+
+      - name: Smoke test
+        run: |
+          for i in $(seq 1 30); do
+            if curl --fail --silent --max-time 2 http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 1
+          done
+          exit 1
+
+      - name: Clean up
+        if: always()
+        run: |
+          docker logs calculator-ci || true
+          docker rm -f calculator-ci || true
 
   publish:
     needs: docker
@@ -59,9 +78,7 @@ jobs:
       - name: Authenticate with GHCR
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$GHCR_TOKEN" | docker login ghcr.io \
-            -u "${{ github.actor }}" --password-stdin
+        run: echo "$GHCR_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
 
       - name: Build Docker image
         run: |
@@ -69,7 +86,7 @@ jobs:
           docker tag "$IMAGE_NAME:${{ github.sha }}" "$IMAGE_NAME:latest"
 
       - name: Test image
-        run: docker run --rm "$IMAGE_NAME:${{ github.sha }}"
+        run: docker run --rm "$IMAGE_NAME:${{ github.sha }}" python -m pytest -v
 
       - name: Publish Docker image
         run: |
